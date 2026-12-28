@@ -1,0 +1,78 @@
+
+name: PRISMADROID VR6 - ARM32 & ARM64 Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        abi:
+          - armeabi-v7a
+          - arm64-v8a
+          - universal
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Packages
+        run: |
+          sdkmanager "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant Gradle Permission
+        run: chmod +x ./gradlew
+
+      - name: Build ARM32 APK
+        if: matrix.abi == 'armeabi-v7a'
+        run: ./gradlew assembleDebug --no-daemon -PabiFilters=armeabi-v7a
+
+      - name: Build ARM64 APK
+        if: matrix.abi == 'arm64-v8a'
+        run: ./gradlew assembleDebug --no-daemon -PabiFilters=arm64-v8a
+
+      - name: Build Universal APK
+        if: matrix.abi == 'universal'
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: |
+          mkdir -p release
+          find . -path "*/build/outputs/apk/*/*.apk" \
+            -not -path "*/androidTest/*" \
+            -exec cp {} "release/PRISMADROID-VR6-${{ matrix.abi }}.apk" \; \
+            -quit
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PRISMADROID-VR6-${{ matrix.abi }}
+          path: release/*.apk
+          if-no-files-found: error
+          retention-days: 14
